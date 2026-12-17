@@ -15,6 +15,7 @@ from custom_components.vehicle_bt_tracker.const import (
     CONF_DRIVER_DEVICES,
     CONF_DRIVER_ENTITIES,
     CONF_DRIVER_NAMES,
+    CONF_LICENSE_PLATE,
     DOMAIN,
 )
 
@@ -221,3 +222,66 @@ async def test_duplicate_car_mac_aborts(
     )
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+async def test_config_flow_stores_normalized_license_plate(
+    hass: HomeAssistant, mobile_app_setup
+) -> None:
+    """A plate typed with dashes and spaces is stored without them."""
+    device_a_id = mobile_app_setup["device_a_id"]
+    hass.states.async_set(BT_ENTITY_A, "Connected", {"paired_devices": [CAR_LABEL]})
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_CAR_NAME: "TestCar",
+            CONF_LICENSE_PLATE: " 12-345 67 ",
+            CONF_DRIVER_DEVICES: [device_a_id],
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {BT_ENTITY_A: DRIVER_A}
+    )
+    with patch(
+        "custom_components.vehicle_bt_tracker.async_setup_entry",
+        return_value=True,
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_CAR_MAC: CAR_LABEL}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_LICENSE_PLATE] == "1234567"
+
+
+async def test_config_flow_license_plate_is_optional(
+    hass: HomeAssistant, mobile_app_setup
+) -> None:
+    """Leaving the plate out stores an empty plate."""
+    device_a_id = mobile_app_setup["device_a_id"]
+    hass.states.async_set(BT_ENTITY_A, "Connected", {"paired_devices": [CAR_LABEL]})
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_CAR_NAME: "TestCar", CONF_DRIVER_DEVICES: [device_a_id]},
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {BT_ENTITY_A: DRIVER_A}
+    )
+    with patch(
+        "custom_components.vehicle_bt_tracker.async_setup_entry",
+        return_value=True,
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_CAR_MAC: CAR_LABEL}
+        )
+        await hass.async_block_till_done()
+
+    assert result["data"][CONF_LICENSE_PLATE] == ""

@@ -21,6 +21,7 @@ from .const import (
     CONF_CAR_NAME,
     CONF_DRIVER_ENTITIES,
     CONF_DRIVER_NAMES,
+    CONF_LICENSE_PLATE,
     DOMAIN,
     EVENT_DRIVE_ENDED,
     EVENT_DRIVE_STARTED,
@@ -59,12 +60,14 @@ class VehicleStateRuntime:
     car_mac: str
     driver_entities: list[str]
     driver_names: dict[str, str]
+    license_plate: str = ""
 
     is_driving: bool = False
     active_driver_entity: str | None = None
     drive_start_time: datetime | None = None
     last_driver: str = "Unknown"
     last_drive_duration_minutes: float = 0.0
+    last_drive_end_time: datetime | None = None
 
     _unsub: callable | None = field(default=None, init=False, repr=False)
     _unsub_started: callable | None = field(default=None, init=False, repr=False)
@@ -81,6 +84,7 @@ class VehicleStateRuntime:
             car_mac=_normalize_mac(data[CONF_CAR_MAC]),
             driver_entities=list(data[CONF_DRIVER_ENTITIES]),
             driver_names=dict(data.get(CONF_DRIVER_NAMES) or {}),
+            license_plate=data.get(CONF_LICENSE_PLATE) or "",
         )
 
     @callback
@@ -147,6 +151,7 @@ class VehicleStateRuntime:
         drive_start_time: datetime | None,
         last_driver: str,
         last_drive_duration_minutes: float,
+        last_drive_end_time: datetime | None = None,
     ) -> None:
         """Seed runtime from RestoreEntity so a restart mid-drive continues cleanly."""
         self.is_driving = is_driving
@@ -154,6 +159,7 @@ class VehicleStateRuntime:
         self.drive_start_time = drive_start_time
         self.last_driver = last_driver
         self.last_drive_duration_minutes = last_drive_duration_minutes
+        self.last_drive_end_time = last_drive_end_time
 
     def driver_display_name(self, entity_id: str | None) -> str:
         """Resolve a driver entity to its configured display name."""
@@ -232,6 +238,7 @@ class VehicleStateRuntime:
                 (dt_util.utcnow() - self.drive_start_time).total_seconds() / 60.0, 1
             )
         self.last_drive_duration_minutes = duration_min
+        self.last_drive_end_time = dt_util.utcnow()
         ended_by = self.driver_display_name(driver_entity) if driver_entity else self.last_driver
         self.hass.bus.async_fire(
             EVENT_DRIVE_ENDED,

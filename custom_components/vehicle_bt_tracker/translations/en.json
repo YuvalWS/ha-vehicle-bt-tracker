@@ -6,7 +6,11 @@
         "description": "Name your vehicle and select every driver's phone from the list of registered Companion App devices.",
         "data": {
           "car_name": "Vehicle name",
+          "license_plate": "Licence plate (optional)",
           "driver_devices": "Driver phones"
+        },
+        "data_description": {
+          "license_plate": "Exposed as the license_plate attribute of the Active driver sensor, so an automation can check it against a parking app. Spaces and dashes are removed."
         }
       },
       "driver_names": {
@@ -33,10 +37,14 @@
   "options": {
     "step": {
       "init": {
-        "title": "Update driver phones",
-        "description": "Adjust which phones count as drivers for this vehicle.",
+        "title": "Update driver phones and licence plate",
+        "description": "Adjust which phones count as drivers for this vehicle, and its licence plate.",
         "data": {
-          "driver_devices": "Driver phones"
+          "driver_devices": "Driver phones",
+          "license_plate": "Licence plate (optional)"
+        },
+        "data_description": {
+          "license_plate": "Clear the field to remove the plate."
         }
       },
       "driver_names": {
