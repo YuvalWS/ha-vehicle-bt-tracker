@@ -54,7 +54,7 @@ For each configured car you get one device with three entities:
 | Entity | Type | Notes |
 |---|---|---|
 | `binary_sensor.<car>_in_use` | `occupancy` | On while any configured driver is connected to the car's Bluetooth. |
-| `sensor.<car>_active_driver` | sensor | Current driver display name, or `idle`. Renders as a categorical history-graph timeline (`idle … Alice … Bob …`). Carries `last_driver`, `drive_start_time`, `last_drive_duration_minutes`, and `monitored_mac` attributes. |
+| `sensor.<car>_active_driver` | sensor | Current driver display name, or `idle`. Renders as a categorical history-graph timeline (`idle … Alice … Bob …`). Carries `last_driver`, `drive_start_time`, `last_drive_duration_minutes`, `last_drive_end_time`, `monitored_mac`, and `license_plate` (when set) attributes. |
 | `sensor.<car>_last_drive_duration` | `duration` (min) | Carries the duration of the most recent completed drive. |
 
 Each drive emits two events (`vehicle_bt_tracker_drive_started`, `vehicle_bt_tracker_drive_ended`) which a logbook describer renders as `Honda Civic — started driving with Alice` / `Honda Civic — finished a drive with Alice (23.4 min)`. Hook automations off them.
@@ -110,11 +110,11 @@ Copy `custom_components/vehicle_bt_tracker/` into your HA config directory under
 
 The config flow has three steps:
 
-1. **Vehicle name + driver phones.** Pick each driver's phone from a list that shows only registered Companion App devices — no digging through every sensor in your installation. The flow auto-discovers the Bluetooth Connection sensor on each device. If a phone's sensor isn't found (not enabled yet), you get a clear error naming which phone needs it fixed.
+1. **Vehicle name, licence plate + driver phones.** The plate is optional; it is stored without spaces or dashes and exposed as `license_plate`, so an automation can check that a parking app was started on the car you actually drove. Pick each driver's phone from a list that shows only registered Companion App devices — no digging through every sensor in your installation. The flow auto-discovers the Bluetooth Connection sensor on each device. If a phone's sensor isn't found (not enabled yet), you get a clear error naming which phone needs it fixed.
 2. **Driver names.** The phone's device name (e.g. "Alice's iPhone") is pre-filled as the default — just hit *Submit* to accept it, or type something shorter.
 3. **Car's Bluetooth device.** A dropdown of paired devices, pooled from all phones you selected. Pick the car.
 
-To rename a driver, change the driver list, or change the car's MAC later, use the integration's **Configure** button — the options flow walks the same three steps.
+To rename a driver, change the driver list or the plate, or change the car's MAC later, use the integration's **Configure** button — the options flow walks the same three steps.
 
 ### Integration icon
 

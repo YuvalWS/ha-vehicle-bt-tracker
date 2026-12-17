@@ -28,7 +28,9 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ATTR_DRIVE_START_TIME,
     ATTR_LAST_DRIVE_DURATION,
+    ATTR_LAST_DRIVE_END_TIME,
     ATTR_LAST_DRIVER,
+    ATTR_LICENSE_PLATE,
     ATTR_MONITORED_MAC,
     DOMAIN,
     STATE_IDLE,
@@ -60,6 +62,11 @@ def _device_info(runtime: VehicleStateRuntime) -> DeviceInfo:
         manufacturer="Vehicle Bluetooth Tracker",
         model="Bluetooth-derived vehicle",
     )
+
+
+def _parse_time(raw: object) -> datetime | None:
+    """Parse a restored ISO timestamp attribute, or return None."""
+    return dt_util.parse_datetime(raw) if isinstance(raw, str) else None
 
 
 class _VehicleEntityBase:
@@ -94,7 +101,8 @@ class VehicleActiveDriverSensor(_VehicleEntityBase, RestoreEntity, SensorEntity)
     `idle … Alice … Bob … idle …`
 
     Carries extra attributes so automations have a single entity to query:
-    last_driver, drive_start_time, last_drive_duration_minutes, monitored_mac.
+    last_driver, drive_start_time, last_drive_duration_minutes,
+    last_drive_end_time, monitored_mac, license_plate.
     """
 
     _attr_translation_key = "active_driver"
@@ -120,7 +128,13 @@ class VehicleActiveDriverSensor(_VehicleEntityBase, RestoreEntity, SensorEntity)
                 else None
             ),
             ATTR_LAST_DRIVE_DURATION: self._runtime.last_drive_duration_minutes,
+            ATTR_LAST_DRIVE_END_TIME: (
+                self._runtime.last_drive_end_time.isoformat()
+                if self._runtime.last_drive_end_time
+                else None
+            ),
             ATTR_MONITORED_MAC: self._runtime.car_mac,
+            ATTR_LICENSE_PLATE: self._runtime.license_plate or None,
         }
 
     async def async_added_to_hass(self) -> None:
@@ -131,10 +145,8 @@ class VehicleActiveDriverSensor(_VehicleEntityBase, RestoreEntity, SensorEntity)
             return
 
         attrs = last_state.attributes or {}
-        start_time_raw = attrs.get(ATTR_DRIVE_START_TIME)
-        start_time: datetime | None = None
-        if isinstance(start_time_raw, str):
-            start_time = dt_util.parse_datetime(start_time_raw)
+        start_time = _parse_time(attrs.get(ATTR_DRIVE_START_TIME))
+        end_time = _parse_time(attrs.get(ATTR_LAST_DRIVE_END_TIME))
 
         last_driver = attrs.get(ATTR_LAST_DRIVER) or "Unknown"
         try:
@@ -150,6 +162,7 @@ class VehicleActiveDriverSensor(_VehicleEntityBase, RestoreEntity, SensorEntity)
             drive_start_time=start_time,
             last_driver=last_driver,
             last_drive_duration_minutes=last_duration,
+            last_drive_end_time=end_time,
         )
         self.async_write_ha_state()
 

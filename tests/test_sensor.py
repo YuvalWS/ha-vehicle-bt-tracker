@@ -15,8 +15,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.vehicle_bt_tracker.const import (
     ATTR_DRIVE_START_TIME,
     ATTR_LAST_DRIVE_DURATION,
+    ATTR_LAST_DRIVE_END_TIME,
     ATTR_LAST_DRIVER,
+    ATTR_LICENSE_PLATE,
     ATTR_MONITORED_MAC,
+    CONF_LICENSE_PLATE,
     DOMAIN,
 )
 
@@ -93,6 +96,8 @@ async def test_full_drive_cycle_updates_duration(
     assert active.state == "idle"
     assert float(duration.state) >= 7.0
     assert active.attributes[ATTR_LAST_DRIVE_DURATION] >= 7.0
+    end_time = dt_util.parse_datetime(active.attributes[ATTR_LAST_DRIVE_END_TIME])
+    assert abs((dt_util.utcnow() - end_time).total_seconds()) < 5
 
 
 async def test_driver_swap_updates_active_driver_without_ending_drive(
@@ -168,3 +173,67 @@ async def test_active_driver_sensor_restores_drive_start_time(
     assert runtime.drive_start_time is not None
     assert abs((runtime.drive_start_time - earlier).total_seconds()) < 1.0
     assert runtime.last_driver == DRIVER_A
+
+
+async def test_license_plate_attribute(
+    hass: HomeAssistant, base_entry_data
+) -> None:
+    """The plate is exposed on the active-driver sensor, None when unset."""
+    await _setup_entry(hass, base_entry_data)
+    active = hass.states.get(_eid(hass, "_active_driver"))
+    assert active.attributes[ATTR_LICENSE_PLATE] is None
+    assert active.attributes[ATTR_LAST_DRIVE_END_TIME] is None
+
+
+async def test_license_plate_attribute_from_options(
+    hass: HomeAssistant, base_entry_data
+) -> None:
+    """A plate set in the options flow overrides the one in data."""
+    set_paired(hass, PHONE_A, [])
+    set_paired(hass, PHONE_B, [])
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={**base_entry_data, CONF_LICENSE_PLATE: "1111111"},
+        options={CONF_LICENSE_PLATE: "1234567"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    active = hass.states.get(_eid(hass, "_active_driver"))
+    assert active.attributes[ATTR_LICENSE_PLATE] == "1234567"
+
+
+async def test_active_driver_sensor_restores_last_drive_end_time(
+    hass: HomeAssistant, base_entry_data
+) -> None:
+    """When the last drive ended survives a restart."""
+    set_paired(hass, PHONE_A, [])
+    set_paired(hass, PHONE_B, [])
+
+    ended = dt_util.utcnow() - timedelta(hours=3)
+    entry = MockConfigEntry(domain=DOMAIN, data=base_entry_data)
+    entry.add_to_hass(hass)
+
+    fake_state = State(
+        "sensor.placeholder",
+        "idle",
+        {
+            ATTR_LAST_DRIVER: DRIVER_A,
+            ATTR_DRIVE_START_TIME: None,
+            ATTR_LAST_DRIVE_DURATION: 12.0,
+            ATTR_LAST_DRIVE_END_TIME: ended.isoformat(),
+            ATTR_MONITORED_MAC: CAR_MAC,
+        },
+    )
+    with patch(
+        "custom_components.vehicle_bt_tracker.sensor.RestoreEntity.async_get_last_state",
+        new=AsyncMock(return_value=fake_state),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    assert abs((runtime.last_drive_end_time - ended).total_seconds()) < 1.0
+    active = hass.states.get(_eid(hass, "_active_driver"))
+    assert active.attributes[ATTR_LAST_DRIVE_END_TIME] == ended.isoformat()

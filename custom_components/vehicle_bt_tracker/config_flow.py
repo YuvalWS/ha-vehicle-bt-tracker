@@ -22,8 +22,10 @@ from .const import (
     CONF_DRIVER_DEVICES,
     CONF_DRIVER_ENTITIES,
     CONF_DRIVER_NAMES,
+    CONF_LICENSE_PLATE,
     DEFAULT_CAR_NAME,
     DOMAIN,
+    normalize_plate,
 )
 
 _NO_DEVICES_FOUND = "__manual__"
@@ -159,7 +161,7 @@ class VehicleTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Step 1: vehicle name + Companion App device multi-select."""
+        """Step 1: vehicle name, optional licence plate, driver phones."""
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
 
@@ -175,6 +177,9 @@ class VehicleTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 else:
                     self._device_to_entity = resolved
                     self._data.update(user_input)
+                    self._data[CONF_LICENSE_PLATE] = normalize_plate(
+                        user_input.get(CONF_LICENSE_PLATE)
+                    )
                     self._data[CONF_DRIVER_ENTITIES] = list(resolved.values())
                     return await self.async_step_driver_names()
 
@@ -183,6 +188,7 @@ class VehicleTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_CAR_NAME, default=DEFAULT_CAR_NAME): str,
+                    vol.Optional(CONF_LICENSE_PLATE): str,
                     vol.Required(CONF_DRIVER_DEVICES): selector.DeviceSelector(
                         selector.DeviceSelectorConfig(
                             integration="mobile_app",
@@ -271,7 +277,7 @@ class VehicleTrackerOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Step 1: re-select Companion App devices."""
+        """Step 1: re-select Companion App devices and the licence plate."""
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
 
@@ -287,6 +293,11 @@ class VehicleTrackerOptionsFlow(OptionsFlow):
                 else:
                     self._device_to_entity = resolved
                     self._working[CONF_DRIVER_DEVICES] = chosen
+                    # A cleared field arrives without the key: store "" so the
+                    # option overrides a plate kept in the entry's data.
+                    self._working[CONF_LICENSE_PLATE] = normalize_plate(
+                        user_input.get(CONF_LICENSE_PLATE)
+                    )
                     self._working[CONF_DRIVER_ENTITIES] = list(resolved.values())
                     return await self.async_step_driver_names()
 
@@ -303,6 +314,14 @@ class VehicleTrackerOptionsFlow(OptionsFlow):
                             multiple=True,
                         )
                     ),
+                    # suggested_value, not default: a default would come back
+                    # when the user clears the field, so it could never be removed.
+                    vol.Optional(
+                        CONF_LICENSE_PLATE,
+                        description={
+                            "suggested_value": self._current(CONF_LICENSE_PLATE) or None
+                        },
+                    ): str,
                 }
             ),
             errors=errors,
